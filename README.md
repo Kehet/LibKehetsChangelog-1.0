@@ -73,7 +73,38 @@ LibStub("LibKehetsChangelog-1.0"):Show("Kehets_MyAddon", 3) -- the newest 3 vers
 |---|---|
 | `version` | Required. Numbers separated by dots, for example `"1.10.2"`. The library compares the numbers, so `1.10.0` is newer than `1.9.0`. |
 | `date` | Optional text shown after the version |
-| `changes` | List of strings, one bullet each. Colour codes and texture escapes work. |
+| `changes` | List of changes, one bullet each. A change is a string, or a table `{ text = "...", flavors = { ... } }` to show it only in some game flavours. Colour codes and texture escapes work. |
+| `flavors` | Optional. Show the whole entry only in these game flavours. See Game flavours. |
+
+## Game flavours
+
+An entry or a single change can target game flavours. The player sees only the changes for the client they play. When no change is left in an entry, the entry is not shown. A change without `flavors` shows in every client.
+
+```lua
+{
+    version = "1.9.0",
+    changes = {
+        "Works the same in every client.",
+        { text = "Fixed the tooltip in WoW: Forever.", flavors = { "forever" } },
+        { text = "Weapon skills now count in Classic Era.", flavors = { "classic" } },
+    },
+},
+{ version = "1.8.1", flavors = { "mists" }, changes = { "Mists of Pandaria Classic only." } },
+```
+
+| Name | Client |
+|---|---|
+| `retail` | The current expansion |
+| `classic` | Classic Era, Hardcore and Season of Discovery |
+| `tbc` | Burning Crusade Classic |
+| `wrath` | Wrath of the Lich King Classic |
+| `cata` | Cataclysm Classic |
+| `mists` | Mists of Pandaria Classic |
+| `forever` | WoW: Forever |
+
+The library finds the flavour from `WOW_PROJECT_ID`. An anniversary realm counts as the expansion it is on. An unknown flavour name in `Register` is an error, so a typo does not hide a change. On a client that the library does not know, only the changes without `flavors` show.
+
+A version that is hidden in a flavour still counts as seen when the player closes the window. So the player does not see it later.
 
 ## Embedding
 

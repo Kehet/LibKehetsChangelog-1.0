@@ -233,6 +233,43 @@ boxes[1].scripts.OnClick(boxes[1])
 Check("unticking clears the opt-out", savedA.changelogHidden == nil)
 window:Hide()
 
+-- Flavours: the stand-in client is Forever, which ships the constant as Camelot
+WOW_PROJECT_MAINLINE, WOW_PROJECT_CLASSIC, WOW_PROJECT_CAMELOT = 1, 2, 18
+WOW_PROJECT_ID = 18
+Check("detects Forever by its Camelot constant", lib.GetFlavor() == "forever")
+
+local savedF = { changelogSeen = "1.0.0" }
+lib:Register("AddonF", {
+    getSaved = function() return savedF end,
+    entries = {
+        { version = "1.3.0", flavors = { "classic" }, changes = { "Era only entry" } },
+        {
+            version = "1.2.0",
+            changes = {
+                "Everywhere",
+                { text = "Forever only", flavors = { "forever" } },
+                { text = "Retail only", flavors = "retail" },
+            },
+        },
+        { version = "1.1.0", changes = { { text = "Mists only", flavors = { "mists" } } } },
+    },
+})
+RunTimers()
+texts = ShownTexts()
+Check("shows lines without flavours", texts:find("Everywhere", 1, true) ~= nil)
+Check("shows lines for this flavour", texts:find("Forever only", 1, true) ~= nil)
+Check("hides lines for other flavours", not texts:find("Retail only", 1, true) and not texts:find("Era only", 1, true))
+Check("drops an entry left with no lines", #lib.addons.AddonF.entries == 1 and not texts:find("1.1.0", 1, true))
+window:Hide()
+Check("seen counts entries of other flavours", savedF.changelogSeen == "1.3.0")
+
+WOW_PROJECT_ID = 99
+Check("unknown client has no flavour", lib.GetFlavor() == nil)
+lib:Register("AddonG", { entries = { { version = "1.0.0", changes = { "Plain", { text = "Targeted", flavors = { "forever" } } } } } })
+Check("unknown client keeps only untargeted lines", #lib.addons.AddonG.entries[1].changes == 1)
+Check("unknown flavour name errors", not pcall(lib.Register, lib, "Bad", { entries = { { version = "1", flavors = { "wotlk" }, changes = { "x" } } } }))
+WOW_PROJECT_ID = 18
+
 Check("Show of an unknown addon errors", not pcall(lib.Show, lib, "Nope"))
 Check("Register checks entries", not pcall(lib.Register, lib, "Bad", {}))
 Check("Register checks versions", not pcall(lib.Register, lib, "Bad", { entries = { {} } }))

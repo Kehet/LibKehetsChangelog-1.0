@@ -1,6 +1,6 @@
 -- Shows what changed in an addon since the player last saw it, in one native window shared by all addons.
 -- Needs only LibStub: no Ace3.
-local MAJOR, MINOR = "LibKehetsChangelog-1.0", 1
+local MAJOR, MINOR = "LibKehetsChangelog-1.0", 2
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
     return
@@ -51,15 +51,66 @@ local function CompareVersions(a, b)
 end
 lib.CompareVersions = CompareVersions
 
+-- Game flavours an entry or a change can target, and the WOW_PROJECT_* constants that identify them.
+-- Names that a client lacks are skipped, so each client matches only its own flavour.
+local FLAVOR_PROJECTS = {
+    retail = { "WOW_PROJECT_MAINLINE" },
+    classic = { "WOW_PROJECT_CLASSIC" },
+    tbc = { "WOW_PROJECT_BURNING_CRUSADE_CLASSIC" },
+    wrath = { "WOW_PROJECT_WRATH_CLASSIC" },
+    cata = { "WOW_PROJECT_CATACLYSM_CLASSIC" },
+    mists = { "WOW_PROJECT_MISTS_CLASSIC" },
+    -- Camelot is the internal name the Forever client ships with
+    forever = { "WOW_PROJECT_FOREVER", "WOW_PROJECT_CAMELOT" },
+}
+
+-- The flavour of the running client, or nil when the client is not in the list
+local function GetFlavor()
+    if WOW_PROJECT_ID == nil then
+        return nil
+    end
+    for flavor, constants in pairs(FLAVOR_PROJECTS) do
+        for _, constant in ipairs(constants) do
+            if _G[constant] ~= nil and _G[constant] == WOW_PROJECT_ID then
+                return flavor
+            end
+        end
+    end
+end
+lib.GetFlavor = GetFlavor
+
+-- Turns a list of flavour names into a set, and stops on a name that is not in FLAVOR_PROJECTS
+local function ParseFlavors(flavors, where)
+    if flavors == nil then
+        return nil
+    end
+    if type(flavors) == "string" then
+        flavors = { flavors }
+    end
+    local set = {}
+    for _, flavor in ipairs(flavors) do
+        if not FLAVOR_PROJECTS[flavor] then
+            error(MAJOR .. ": Register(name, info): " .. where .. " has unknown flavor '" .. tostring(flavor) .. "'", 3)
+        end
+        set[flavor] = true
+    end
+    return set
+end
+
+-- No flavour list means every client; an unknown client gets only the lines without a list
+local function ForFlavor(set, flavor)
+    return set == nil or (flavor ~= nil and set[flavor] == true)
+end
+
 local function GetSaved(addon)
     if addon.getSaved then
         return addon.getSaved()
     end
 end
 
+-- The newest version of all entries, also the ones for other flavours, so that seen stays up to date
 local function GetNewest(addon)
-    local entry = addon.entries[1]
-    return entry and entry.version
+    return addon.newest
 end
 
 -- The entries newer than the one the player saw last, newest first.
@@ -201,7 +252,7 @@ local function AddSection(y, addon, entries)
         end
         y = AddText(y, heading, "GameFontNormal", 0, 4)
 
-        for _, change in ipairs(entry.changes or {}) do
+        for _, change in ipairs(entry.changes) do
             local bullet = Acquire("text", "GameFontHighlight")
             bullet:SetWidth(BULLET_INDENT)
             bullet:SetText("•")
@@ -405,12 +456,34 @@ function lib:Register(name, info)
         error(MAJOR .. ": Register(name, info): info.getSaved must be a function", 2)
     end
 
+    -- Keep only what this client's flavour should see. An entry left with no changes is dropped.
+    local flavor = GetFlavor()
     local entries = {}
+    local newest
     for i, entry in ipairs(info.entries) do
         if entry.version == nil then
             error(MAJOR .. ": Register(name, info): entry " .. i .. " has no version", 2)
         end
-        table.insert(entries, entry)
+        if newest == nil or CompareVersions(entry.version, newest) > 0 then
+            newest = entry.version
+        end
+
+        local where = "entry " .. tostring(entry.version)
+        if ForFlavor(ParseFlavors(entry.flavors, where), flavor) then
+            local changes = {}
+            for _, change in ipairs(entry.changes or {}) do
+                local text, flavors = change, nil
+                if type(change) == "table" then
+                    text, flavors = change.text or change[1], change.flavors
+                end
+                if ForFlavor(ParseFlavors(flavors, where), flavor) then
+                    table.insert(changes, text)
+                end
+            end
+            if #changes > 0 then
+                table.insert(entries, { version = entry.version, date = entry.date, changes = changes })
+            end
+        end
     end
     table.sort(entries, function(a, b) return CompareVersions(a.version, b.version) > 0 end)
 
@@ -424,6 +497,7 @@ function lib:Register(name, info)
         getSaved = info.getSaved,
         showOnFirstRun = info.showOnFirstRun == true,
         entries = entries,
+        newest = newest,
     }
 
     -- An addon loaded on demand registers after login
