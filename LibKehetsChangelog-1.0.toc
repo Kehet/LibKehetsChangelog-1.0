@@ -1,0 +1,7 @@
+## Interface: 50504, 11509, 16001
+## Title: Lib: KehetsChangelog-1.0
+## Notes: Development copy of the changelog window library of Kehet's addons
+## Author: Kehet
+
+LibStub\LibStub.lua
+LibKehetsChangelog-1.0.lua
