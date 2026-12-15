@@ -19,4 +19,5 @@ read_globals = {
     "OKAY",
     "UIParent",
     "UISpecialFrames",
+    "WOW_PROJECT_ID",
 }
